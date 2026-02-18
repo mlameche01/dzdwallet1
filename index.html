@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>DZD Wallet Sécurisé</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d14;
+    --surface: #16161f;
+    --border: #2a2a3d;
+    --accent: #7b2fff;
+    --accent2: #00e5ff;
+    --text: #e8e8f0;
+    --muted: #6b6b88;
+    --danger: #ff4d6d;
+    --success: #00e5a0;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Système d'écrans ── */
+  .screen {
+    display: none;
+    flex-direction: column;
+    min-height: 100vh;
+    animation: fadeUp 0.35s ease forwards;
+  }
+  .screen.active { display: flex; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Header commun ── */
+  .screen-header {
+    background: linear-gradient(135deg, #1a0533 0%, #0d1a33 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 1.3em 1em;
+    text-align: center;
+  }
+  .screen-header h1 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.25em;
+    letter-spacing: 0.08em;
+    color: var(--accent2);
+  }
+  .screen-header p {
+    font-size: 0.78em;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 0.03em;
+  }
+
+  /* ── Contenu centré pour les écrans PIN ── */
+  .screen-center {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5em;
+  }
+  .pin-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2em 1.8em;
+    width: 100%;
+    max-width: 380px;
+  }
+  .pin-card h2 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1em;
+    color: var(--accent2);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin-bottom: 0.3em;
+  }
+  .pin-card .subtitle {
+    font-size: 0.82em;
+    color: var(--muted);
+    margin-bottom: 1.6em;
+  }
+
+  /* ── Écran wallet (scroll) ── */
+  .wallet-content {
+    max-width: 460px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 1.5em 1em 2em;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5em;
+    margin-bottom: 1em;
+  }
+  h3 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85em;
+    color: var(--accent2);
+    margin-bottom: 1em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  label { font-size: 0.82em; color: var(--muted); display: block; margin-bottom: 4px; margin-top: 0.9em; }
+  input, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0a0a11;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 70px; }
+
+  button {
+    display: block;
+    width: 100%;
+    padding: 11px;
+    margin-top: 0.8em;
+    border: none;
+    border-radius: 7px;
+    background: var(--accent);
+    color: white;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.95em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+  }
+  button:hover { background: #9b4fff; }
+  button:active { transform: scale(0.98); }
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.88em;
+  }
+  button.secondary:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
+  button.danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+  button.danger:hover { background: #ff4d6d18; }
+
+  .balance-val {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 2.2em;
+    font-weight: 600;
+    color: var(--accent2);
+    letter-spacing: -0.02em;
+  }
+  .balance-unit { font-size: 0.9em; color: var(--muted); margin-left: 6px; }
+
+  .addr {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75em;
+    word-break: break-all;
+    color: var(--muted);
+    background: #0a0a11;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 11px;
+    margin: 0.4em 0;
+  }
+
+  #status { font-size: 0.88em; margin-top: 0.6em; min-height: 1.2em; }
+  #status.ok   { color: var(--success); }
+  #status.err  { color: var(--danger); }
+  #status.info { color: var(--muted); }
+
+  canvas { display: block; margin: 0.8em auto; border-radius: 8px; }
+
+  .err-msg { font-size: 0.82em; color: var(--danger); margin-top: 0.6em; min-height: 1em; }
+
+  /* ── Dots PIN ── */
+  .pin-dots {
+    display: flex; gap: 12px; justify-content: center; margin: 1.4em 0 1em;
+  }
+  .pin-dot {
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+    background: transparent;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  .pin-dot.filled {
+    background: var(--accent);
+    border-color: var(--accent);
+    transform: scale(1.15);
+  }
+
+  /* ── Loading overlay ── */
+  #loadingOverlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(13,13,20,0.88);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1em;
+  }
+  #loadingOverlay.active { display: flex; }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <span style="color:var(--muted);font-size:0.9em;">Chargement…</span>
+</div>
+
+<!-- ══════════════════════════════════════════
+     ÉCRAN 1 — Créer un code PIN (1er démarrage)
+     ══════════════════════════════════════════ -->
+<div id="screenSetup" class="screen">
+  <div class="screen-header">
+    <h1>🔐 DZD Wallet</h1>
+    <p>Premier démarrage</p>
+  </div>
+  <div class="screen-center">
+    <div class="pin-card">
+      <h2>Créer votre code PIN</h2>
+      <p class="subtitle">Ce PIN protège l'accès à votre wallet. Choisissez-en un que vous n'oublierez pas.</p>
+
+      <label>Nouveau PIN (min. 4 caractères)</label>
+      <input type="password" id="newPin" maxlength="12" placeholder="••••••" autocomplete="new-password">
+
+      <label>Confirmer le PIN</label>
+      <input type="password" id="confirmPin" maxlength="12" placeholder="••••••" autocomplete="new-password">
+
+      <button onclick="saveNewPIN()">✅ Créer mon wallet</button>
+      <div class="err-msg" id="setupError"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     ÉCRAN 2 — Entrer le code PIN (déverrouillage)
+     ══════════════════════════════════════════ -->
+<div id="screenLogin" class="screen">
+  <div class="screen-header">
+    <h1>🔐 DZD Wallet</h1>
+    <p>Entrez votre code PIN pour accéder</p>
+  </div>
+  <div class="screen-center">
+    <div class="pin-card">
+      <h2>Déverrouiller</h2>
+      <p class="subtitle">Saisissez votre code PIN pour accéder à votre wallet.</p>
+
+      <div class="pin-dots" id="pinDots">
+        <div class="pin-dot" id="d0"></div>
+        <div class="pin-dot" id="d1"></div>
+        <div class="pin-dot" id="d2"></div>
+        <div class="pin-dot" id="d3"></div>
+      </div>
+
+      <label>Code PIN</label>
+      <input type="password" id="pinInput" maxlength="12" placeholder="••••••"
+             oninput="updateDots()" autocomplete="current-password"
+             onkeydown="if(event.key==='Enter') checkPIN()">
+
+      <button onclick="checkPIN()" id="unlockBtn">🔓 Déverrouiller</button>
+      <div class="err-msg" id="loginError"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     ÉCRAN 3 — Wallet principal
+     ══════════════════════════════════════════ -->
+<div id="screenWallet" class="screen">
+  <div class="screen-header">
+    <h1>🔐 DZD Wallet</h1>
+    <p>Dinar Numérique Algérien · Polygon</p>
+  </div>
+
+  <div class="wallet-content">
+
+    <div class="card">
+      <h3>Votre adresse</h3>
+      <div class="addr" id="address">…</div>
+      <canvas id="qrcode" width="160" height="160"></canvas>
+      <button class="secondary" onclick="copyAddress()">📋 Copier l'adresse</button>
+    </div>
+
+    <div class="card">
+      <h3>Solde</h3>
+      <div>
+        <span class="balance-val" id="balance">—</span>
+        <span class="balance-unit">DZD</span>
+      </div>
+      <button class="secondary" onclick="updateBalance()">🔄 Actualiser</button>
+    </div>
+
+    <div class="card">
+      <h3>Envoyer des DZD</h3>
+      <label>Adresse destinataire</label>
+      <input id="to" placeholder="0x…">
+      <label>Montant</label>
+      <input id="amount" type="number" min="0" placeholder="0.00">
+      <button onclick="sendTokens()">🚀 Envoyer</button>
+      <div id="status" class="info"></div>
+    </div>
+
+    <div class="card">
+      <h3>Clé privée</h3>
+      <button class="secondary" onclick="togglePrivateKey()">🔑 Afficher / Masquer</button>
+      <textarea id="privateKeyBox" readonly class="hidden" spellcheck="false" style="margin-top:0.6em;"></textarea>
+      <p style="font-size:0.78em;color:var(--danger);margin-top:0.6em;">
+        ⚠️ Ne partagez jamais votre clé privée. Quiconque la possède contrôle votre wallet.
+      </p>
+    </div>
+
+    <div class="card">
+      <button class="danger" onclick="resetWallet()">🧹 Réinitialiser le wallet</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── Config ─────────────────────────────────────────────────────────────────
+const TOKEN_ADDRESS = "0x07221c2D1dc1D5485Bf069871E2820864B4948F7";
+const RPC = "https://polygon-rpc.com";
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_MS = 30_000;
+
+let provider, wallet, token;
+let loginAttempts = 0;
+
+// ─── Persistance via URL hash ────────────────────────────────────────────────
+// localStorage/sessionStorage ne persistent pas dans les iframes/artifacts.
+// On encode les données chiffrées directement dans le fragment URL (#...).
+// Le hash ne part JAMAIS au serveur, reste uniquement côté navigateur.
+
+function hashLoad() {
+  try {
+    const h = window.location.hash.slice(1);
+    if (!h) return {};
+    return JSON.parse(decodeURIComponent(h));
+  } catch { return {}; }
+}
+
+function hashSave(data) {
+  window.location.hash = encodeURIComponent(JSON.stringify(data));
+}
+
+function storeGet(key)        { return hashLoad()[key] || null; }
+function storeSet(key, value) { const d = hashLoad(); d[key] = value; hashSave(d); }
+function storeRemove(key)     { const d = hashLoad(); delete d[key]; hashSave(d); }
+function storeClear()         { hashSave({}); }
+
+// ─── Utilitaire : hachage SHA-256 en hex ─────────────────────────────────────
+async function sha256(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ─── Chiffrement / déchiffrement AES-GCM (clé dérivée du PIN via PBKDF2) ────
+async function deriveKey(pin, saltHex) {
+  const salt = new Uint8Array(saltHex.match(/.{2}/g).map(b => parseInt(b, 16)));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 200_000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptPrivateKey(pk, pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv   = crypto.getRandomValues(new Uint8Array(12));
+  const key  = await deriveKey(pin, Array.from(salt).map(b => b.toString(16).padStart(2,"0")).join(""));
+  const ct   = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(pk));
+  return {
+    salt: btoa(String.fromCharCode(...salt)),
+    iv:   btoa(String.fromCharCode(...iv)),
+    ct:   btoa(String.fromCharCode(...new Uint8Array(ct)))
+  };
+}
+
+async function decryptPrivateKey(enc, pin) {
+  const salt = new Uint8Array(atob(enc.salt).split("").map(c => c.charCodeAt(0)));
+  const iv   = new Uint8Array(atob(enc.iv ).split("").map(c => c.charCodeAt(0)));
+  const ct   = new Uint8Array(atob(enc.ct ).split("").map(c => c.charCodeAt(0)));
+  const saltHex = Array.from(salt).map(b => b.toString(16).padStart(2,"0")).join("");
+  const key  = await deriveKey(pin, saltHex);
+  const pt   = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+  return new TextDecoder().decode(pt);
+}
+
+// ─── Navigation entre écrans ─────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+// ─── Chargement ──────────────────────────────────────────────────────────────
+window.onload = () => {
+  const savedHash = storeGet("dzd_pin_hash");
+  const savedEnc  = storeGet("dzd_key_enc");
+  if (savedHash && savedEnc) {
+    showScreen("screenLogin");
+  } else {
+    showScreen("screenSetup");
+  }
+};
+
+// ─── Dots PIN visuels ────────────────────────────────────────────────────────
+function updateDots() {
+  const len = document.getElementById("pinInput").value.length;
+  for (let i = 0; i < 4; i++) {
+    document.getElementById("d" + i).classList.toggle("filled", i < len);
+  }
+}
+
+// ─── Création PIN ────────────────────────────────────────────────────────────
+async function saveNewPIN() {
+  const pin  = document.getElementById("newPin").value;
+  const pin2 = document.getElementById("confirmPin").value;
+  const err  = document.getElementById("setupError");
+
+  if (pin.length < 4) { err.textContent = "Le PIN doit avoir au moins 4 caractères."; return; }
+  if (pin !== pin2)    { err.textContent = "Les deux PIN ne correspondent pas."; return; }
+  err.textContent = "";
+
+  showLoading(true);
+  try {
+    // Générer wallet seulement si aucune clé n'existe encore
+    if (!storeGet("dzd_key_enc")) {
+      const newWallet = ethers.Wallet.createRandom();
+      const enc = await encryptPrivateKey(newWallet.privateKey, pin);
+      storeSet("dzd_key_enc", JSON.stringify(enc));
+      storeSet("dzd_address", newWallet.address);
+    }
+    const hash = await sha256(pin);
+    storeSet("dzd_pin_hash", hash);
+
+    showScreen("screenWallet");
+    await initWallet(pin);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ─── Vérification PIN ────────────────────────────────────────────────────────
+async function checkPIN() {
+  const errEl = document.getElementById("loginError");
+  const btn   = document.getElementById("unlockBtn");
+
+  // Vérifier blocage temporaire
+  const lockedUntil = parseInt(storeGet("dzd_locked_until") || "0");
+  if (Date.now() < lockedUntil) {
+    const sec = Math.ceil((lockedUntil - Date.now()) / 1000);
+    errEl.textContent = `Trop de tentatives. Réessayez dans ${sec}s.`;
+    return;
+  }
+
+  const entered = document.getElementById("pinInput").value;
+  const savedHash = storeGet("dzd_pin_hash");
+  const enteredHash = await sha256(entered);
+
+  if (enteredHash !== savedHash) {
+    loginAttempts++;
+    const remaining = MAX_ATTEMPTS - loginAttempts;
+    if (remaining <= 0) {
+      storeSet("dzd_locked_until", Date.now() + LOCKOUT_MS);
+      loginAttempts = 0;
+      errEl.textContent = `Wallet bloqué 30 secondes.`;
+    } else {
+      errEl.textContent = `❌ PIN incorrect. ${remaining} tentative(s) restante(s).`;
+    }
+    document.getElementById("pinInput").value = "";
+    updateDots();
+    return;
+  }
+
+  // PIN correct
+  loginAttempts = 0;
+  errEl.textContent = "";
+  showLoading(true);
+  try {
+    showScreen("screenWallet");
+    await initWallet(entered);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ─── Init wallet ─────────────────────────────────────────────────────────────
+async function initWallet(pin) {
+  provider = new ethers.providers.JsonRpcProvider(RPC);
+  const enc = JSON.parse(storeGet("dzd_key_enc"));
+
+  let pk;
+  try {
+    pk = await decryptPrivateKey(enc, pin);
+  } catch {
+    alert("Erreur de déchiffrement de la clé privée. PIN invalide.");
+    location.reload();
+    return;
+  }
+
+  wallet = new ethers.Wallet(pk).connect(provider);
+
+  token = new ethers.Contract(
+    TOKEN_ADDRESS,
+    [
+      "function balanceOf(address) view returns (uint256)",
+      "function transfer(address,uint256) returns (bool)",
+      "function decimals() view returns (uint8)"
+    ],
+    wallet
+  );
+
+  document.getElementById("address").textContent = wallet.address;
+
+  // Stocker PK déchiffrée en mémoire (session uniquement) pour affichage éventuel
+  window._walletPK = pk;
+  document.getElementById("privateKeyBox").value = pk;
+
+  QRCode.toCanvas(document.getElementById("qrcode"), wallet.address, { width: 160 },
+    err => { if (err) console.error(err); }
+  );
+
+  await updateBalance();
+}
+
+// ─── Solde ───────────────────────────────────────────────────────────────────
+async function updateBalance() {
+  document.getElementById("balance").textContent = "…";
+  try {
+    const decimals = await token.decimals();
+    const raw = await token.balanceOf(wallet.address);
+    document.getElementById("balance").textContent = ethers.utils.formatUnits(raw, decimals);
+  } catch (err) {
+    console.error(err);
+    document.getElementById("balance").textContent = "Erreur";
+  }
+}
+
+// ─── Afficher/masquer clé privée ─────────────────────────────────────────────
+function togglePrivateKey() {
+  const box = document.getElementById("privateKeyBox");
+  box.classList.toggle("hidden");
+}
+
+// ─── Copier adresse ───────────────────────────────────────────────────────────
+function copyAddress() {
+  navigator.clipboard.writeText(wallet.address).then(() => alert("Adresse copiée !"));
+}
+
+// ─── Envoi de tokens ─────────────────────────────────────────────────────────
+async function sendTokens() {
+  const to     = document.getElementById("to").value.trim();
+  const amount = document.getElementById("amount").value.trim();
+  const status = document.getElementById("status");
+
+  if (!to || !amount) { setStatus("Adresse et montant requis.", "err"); return; }
+  if (!ethers.utils.isAddress(to)) { setStatus("Adresse invalide.", "err"); return; }
+  if (parseFloat(amount) <= 0)     { setStatus("Montant invalide.", "err"); return; }
+
+  setStatus("⏳ Envoi en cours…", "info");
+  try {
+    const decimals = await token.decimals();
+    const tx = await token.transfer(to, ethers.utils.parseUnits(amount, decimals));
+    await tx.wait();
+    setStatus("✅ Transaction confirmée !", "ok");
+    updateBalance();
+    document.getElementById("to").value = "";
+    document.getElementById("amount").value = "";
+  } catch (err) {
+    console.error(err);
+    setStatus("❌ Erreur : " + (err.reason || err.message), "err");
+  }
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById("status");
+  el.textContent = msg;
+  el.className = type;
+}
+
+// ─── Réinitialisation ────────────────────────────────────────────────────────
+function resetWallet() {
+  if (confirm("⚠️ Cela supprimera la clé privée, le PIN et toutes les données. Assurez-vous d'avoir sauvegardé votre clé privée !")) {
+    storeClear();
+    location.reload();
+  }
+}
+
+// ─── Overlay de chargement ───────────────────────────────────────────────────
+function showLoading(on) {
+  document.getElementById("loadingOverlay").classList.toggle("active", on);
+}
+</script>
+</body>
+</html>
